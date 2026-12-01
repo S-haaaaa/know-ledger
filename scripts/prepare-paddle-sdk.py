@@ -9,6 +9,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shutil
 import tarfile
 import time
@@ -31,15 +32,28 @@ def sha(data):
 def get(url):
     if args.offline:
         raise RuntimeError(f'Pinned input unavailable in offline cache: {url}')
+    headers = {'User-Agent': 'Huiming-Ledger-Build'}
+    token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN')
+    if token and url.startswith('https://api.github.com/'):
+        headers['Authorization'] = f'Bearer {token}'
     for attempt in range(3):
         try:
-            request = urllib.request.Request(url, headers={'User-Agent': 'Huiming-Ledger-Build'})
+            request = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(request, timeout=90) as response:
                 return response.read()
         except Exception:
             if attempt == 2:
                 raise
             time.sleep(2)
+
+
+def get_pinned_file(raw_url, api_url):
+    if args.offline:
+        raise RuntimeError(f'Pinned input unavailable in offline cache: {raw_url}')
+    try:
+        return get(raw_url)
+    except Exception:
+        return base64.b64decode(json.loads(get(api_url))['content'])
 
 
 def valid(path, digest):
@@ -51,8 +65,9 @@ for item in LOCK['sources']:
     if valid(path, item['sha256']):
         continue
     upstream = 'LICENSE' if item['path'] == 'LICENSE' else 'deploy/ppocr-android/ppocr-sdk/' + item['path']
+    raw = f"https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/{LOCK['commit']}/{upstream}"
     api = f"https://api.github.com/repos/PaddlePaddle/PaddleOCR/contents/{upstream}?ref={LOCK['commit']}"
-    data = base64.b64decode(json.loads(get(api))['content'])
+    data = get_pinned_file(raw, api)
     if sha(data) != item['sha256']:
         raise RuntimeError(f'Source checksum mismatch: {upstream}')
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,10 +107,15 @@ shutil.copyfile(WORK / 'sdk/LICENSE', licenses / 'PaddleOCR-Apache-2.0.txt')
 for notice in LOCK.get('notices', []):
     path = licenses / notice['file']
     if not valid(path, notice['sha256']):
+        bundled = ROOT / 'third_party/ocr-runtime/licenses' / notice['file']
+        if valid(bundled, notice['sha256']):
+            shutil.copyfile(bundled, path)
+            continue
         # The git blob SHA pins the exact notice independently of release-tag movement.
         repository = notice['url'].split('github.com/')[1].split('/blob/')[0]
+        raw = notice['url'].replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/blob/', '/')
         api = f"https://api.github.com/repos/{repository}/git/blobs/{notice['gitBlobSha']}"
-        data = base64.b64decode(json.loads(get(api))['content'])
+        data = get_pinned_file(raw, api)
         if sha(data) != notice['sha256']:
             raise RuntimeError(f"Notice checksum mismatch: {notice['file']}")
         path.write_bytes(data)
