@@ -102,6 +102,50 @@ class AccessibilityBillFallbackTest {
         val jdBill = requireNotNull(AccessibilityBillFallback.parse(jd, 1_760_000_000_000L))
         assertEquals(12900L, jdBill.amountCents)
         assertEquals("购物消费", jdBill.category)
+
+        val tap = requireNotNull(
+            PaymentPageDetector.detect(
+                PaymentPage(
+                    PaymentApps.ALIPAY,
+                    15,
+                    "${PaymentApps.ALIPAY}.DialogResultWindow",
+                    listOf("碰一下支付成功", "瑞幸咖啡", "¥16.80", "立省", "¥3.20", "开通指纹支付更快捷", "完成"),
+                )
+            )
+        )
+        val tapBill = requireNotNull(AccessibilityBillFallback.parse(tap, 1_760_000_000_000L))
+        assertEquals(1680L, tapBill.amountCents)
+        assertEquals("瑞幸咖啡", tapBill.merchant)
+        assertEquals("餐饮美食", tapBill.category)
+
+        val douyin = requireNotNull(
+            PaymentPageDetector.detect(
+                PaymentPage(
+                    PaymentApps.DOUYIN,
+                    16,
+                    "${PaymentApps.DOUYIN}.DialogResultWindow",
+                    listOf("支付成功", "抖音自营好物", "实付 ¥59.00", "已省", "¥10.00", "返回直播间"),
+                )
+            )
+        )
+        val douyinBill = requireNotNull(AccessibilityBillFallback.parse(douyin, 1_760_000_000_000L))
+        assertEquals(5900L, douyinBill.amountCents)
+        assertEquals("购物消费", douyinBill.category)
+
+        val split = requireNotNull(
+            PaymentPageDetector.detect(
+                PaymentPage(
+                    PaymentApps.MEITUAN,
+                    17,
+                    "com.sankuai.meituan.pay.CashierResultActivity",
+                    listOf("支付成功", "星巴克外卖", "实付", "¥", "28", ".50", "猜你喜欢", "¥99.00", "查看订单"),
+                )
+            )
+        )
+        val splitBill = requireNotNull(AccessibilityBillFallback.parse(split, 1_760_000_000_000L))
+        assertEquals(2850L, splitBill.amountCents)
+        assertEquals("星巴克外卖", splitBill.merchant)
+        assertEquals("餐饮美食", splitBill.category)
     }
 
     @Test fun rejectsSensitiveOrUnsupportedOrZeroMatches() {

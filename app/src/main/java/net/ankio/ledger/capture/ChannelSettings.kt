@@ -29,9 +29,13 @@ class ChannelSettings(private val context: Context) {
     fun autoAllowed(packageName:String)=automaticEnabled() && packageName in selectedAutoPackages()
     /** A new individual enable must not reactivate stale selections from an old master switch. */
     @Synchronized fun enablePaymentApplication(packageName:String) {
-        require(net.ankio.ledger.core.PaymentApps.entries.any { it.packageName==packageName })
-        if(!automaticEnabled())selectedAutoPackages().filter { it!=packageName }.forEach { setAutoPackage(it,false) }
-        setAutoPackage(packageName,true)
+        enablePaymentApplications(listOf(packageName))
+    }
+    @Synchronized fun enablePaymentApplications(packages:Collection<String>) {
+        val valid=packages.filter { net.ankio.ledger.core.PaymentApps.supported(it) }.distinct()
+        require(valid.isNotEmpty() && valid.size==packages.distinct().size)
+        if(!automaticEnabled())selectedAutoPackages().filter { it !in valid }.forEach { setAutoPackage(it,false) }
+        valid.forEach { setAutoPackage(it,true) }
         setAutomaticEnabled(true)
     }
     @Synchronized fun pauseForMissingPermission() {

@@ -29,7 +29,7 @@ internal class PaymentVisits(context:Context,name:String="payment_visits") {
         val match=PaymentPageDetector.detect(page)
         if(match==null) {
             // Inputs are observed only as a flag; their values never enter this gate.
-            if(page.editable || page.texts.any { text -> listOf("确认付款","确认支付","请输入支付密码","请输入付款密码").any(text::contains) })begin(page.packageName)
+            if(page.editable || page.texts.any { text -> listOf("确认付款","确认支付","请输入支付密码","请输入付款密码","提交订单","确认订单","去支付","立即支付","立即付款").any(text::contains) })begin(page.packageName)
             return null
         }
         if(match.transactionId!=null)return match

@@ -20,6 +20,7 @@ internal class PaymentPageMonitor(private val service:ScreenCaptureService,priva
     private val readLock=Mutex()
     private val activities=java.util.concurrent.ConcurrentHashMap<Int,String>()
     private val packages=java.util.concurrent.ConcurrentHashMap<Int,String>()
+    private val lastPackageActivity=java.util.concurrent.ConcurrentHashMap<String,String>()
     private val claims=PaymentGate()
     private val visits=PaymentVisits(service)
     private val rejectedEvents=java.util.concurrent.ConcurrentHashMap<String,Long>()
@@ -81,6 +82,17 @@ internal class PaymentPageMonitor(private val service:ScreenCaptureService,priva
                 if(activities.size>64) { activities.clear();packages.clear() }
                 activities[event.windowId]=name
                 packages[event.windowId]=pkg
+                lastPackageActivity[pkg]=name
+            } else if(event.windowId>=0 && service.ledger.channels.autoAllowed(pkg) && !activities.containsKey(event.windowId)) {
+                val safeDialog=!CapturePrivacy.sensitive(PaymentPage(pkg,event.windowId,name,emptyList()))
+                val previousActivity=lastPackageActivity[pkg]
+                val safePrevious=previousActivity==null || !CapturePrivacy.sensitive(PaymentPage(pkg,event.windowId,previousActivity,emptyList()))
+                if(safeDialog && safePrevious) {
+                    val synthetic=previousActivity?.takeIf { PaymentPageDetector.eligibleActivity(pkg,it) } ?: "$pkg.DialogResultWindow"
+                    if(activities.size>64) { activities.clear();packages.clear() }
+                    activities[event.windowId]=synthetic
+                    packages[event.windowId]=pkg
+                }
             }
         }
         if(!service.ledger.channels.autoAllowed(pkg))return
@@ -163,7 +175,13 @@ internal class PaymentPageMonitor(private val service:ScreenCaptureService,priva
         val page=readPage(match.packageName,match.windowId).value?:return@withLock ConfirmOutcome.SWITCHED_AWAY
         if(CapturePrivacy.sensitive(page))return@withLock ConfirmOutcome.SENSITIVE_OR_INVALID
         val detected=visits.detect(page)
-        if(detected?.let { it.activity==match.activity && it.signature==match.signature && it.eventIdentity==match.eventIdentity }==true)
+        if(detected?.let {
+            it.packageName==match.packageName &&
+                it.windowId==match.windowId &&
+                it.activity==match.activity &&
+                it.eventIdentity==match.eventIdentity &&
+                it.amountCents==match.amountCents
+        }==true)
             return@withLock ConfirmOutcome.CONFIRMED
         val blockedTerms=listOf("请输入支付密码","输入密码","指纹验证","人脸验证","面容验证","确认支付","确认付款","支付失败","付款失败","交易失败")
         if(page.texts.any { text -> blockedTerms.any(text::contains) })ConfirmOutcome.SENSITIVE_OR_INVALID
@@ -176,7 +194,7 @@ internal class PaymentPageMonitor(private val service:ScreenCaptureService,priva
             JSONObject().put("package",pkg).put("window",window).put("probeOutcome",result.outcome).put("probe",JSONObject(probeDetails.toString())))
         result
     }
-    private suspend fun readPage(expectedPackage:String?=null,expectedWindow:Int?=null,timeout:Long=180,automatic:Boolean=true):CaptureProbeResult<PaymentPage> =
+    private suspend fun readPage(expectedPackage:String?=null,expectedWindow:Int?=null,timeout:Long=550,automatic:Boolean=true):CaptureProbeResult<PaymentPage> =
         probe.readResult(timeout,onLateResult=::lateProbeReady) {
             val detail=JSONObject().put("stage","windows").put("at",System.currentTimeMillis())
             fun missing(stage:String):PaymentPage? { probeDetails=JSONObject(detail.toString()).put("stage",stage);return null }
@@ -217,24 +235,28 @@ internal class PaymentPageMonitor(private val service:ScreenCaptureService,priva
                     val (node,depth)=queue.removeFirst()
                     try {
                         // The measured Alipay result has 100 nodes but reaches depth 28; e-commerce
-                        // success pages with recommendation feeds can exceed 400 nodes.
+                        // success pages with recommendation feeds can exceed 1000 nodes.
                         // Keep bounded traversal and reject any partial tree, including one
                         // whose unvisited children might contain an authentication field.
-                        if(++count>1000 || depth>64) {
-                            detail.put("limit",if(count>1000)"nodes" else "depth").put("depth",depth)
+                        if(++count>2400 || depth>64) {
+                            detail.put("limit",if(count>2400)"nodes" else "depth").put("depth",depth)
                             clipped=true;break
                         }
                         if(node.isVisibleToUser) {
                             // Never read the value or description of a password/input field.
-                            if(node.isEditable || node.isPassword) { editable=true;break }
+                            // E-commerce pages may keep an unfocused background search or comment input;
+                            // still fail closed on any password field or focused input.
+                            if(node.isPassword || (node.isEditable && (pkg !in PaymentApps.ecommercePackages || node.isFocused))) {
+                                editable=true;break
+                            }
                             listOfNotNull(node.text?.toString(),node.contentDescription?.toString()).distinct().forEach {
                                 chars+=it.length
                                 if(it.isNotBlank() && it.length<=2048)texts.add(it)
                             }
                         }
-                        if(chars>32000) { detail.put("limit","text");clipped=true;break }
-                        for(i in 0 until node.childCount.coerceAtMost(120))node.getChild(i)?.let { queue.add(it to depth+1) }
-                        if(node.childCount>120) { detail.put("limit","children");clipped=true }
+                        if(chars>64000) { detail.put("limit","text");clipped=true;break }
+                        for(i in 0 until node.childCount.coerceAtMost(200))node.getChild(i)?.let { queue.add(it to depth+1) }
+                        if(node.childCount>200) { detail.put("limit","children");clipped=true }
                     } finally { node.recycle() }
                 }
             } finally { queue.forEach { it.first.recycle() } }

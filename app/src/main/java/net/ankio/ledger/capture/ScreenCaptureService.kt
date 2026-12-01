@@ -41,7 +41,8 @@ open class ScreenCaptureService:AccessibilityService() {
             ?.toLongOrNull()?.takeIf { it>=0 }?.toString()
     }.getOrNull()?:java.util.UUID.randomUUID().toString() }
     @Volatile internal var screenshotRequests=0L;private set
-    private class PrivacyBlocked(val userMessage:String="页面暂不可读，请稍后再试"):Exception()
+    private open class PrivacyBlocked(val userMessage:String="页面暂不可读，请稍后再试"):Exception()
+    private class SecureWindowBlocked(userMessage:String):PrivacyBlocked(userMessage)
 
     override fun onAccessibilityEvent(event:AccessibilityEvent?) {
         if(event==null || !ledger.channels.captureEnabled())return
@@ -247,6 +248,10 @@ open class ScreenCaptureService:AccessibilityService() {
                         ?:throw RecognitionException(if(observed==null || observed=="com.android.systemui")"暂时无法确认账单窗口，请收起浮层并在账单页重试" else "当前不是已支持的应用，请进入账单详情页重试")
                 }
                 activePackage=pkg
+                if(automatic && page!!.windowId>=0) {
+                    if(knownWindows.size>64)knownWindows.clear()
+                    knownWindows[page.windowId]=pkg
+                }
                 val remaining=400L-(SystemClock.elapsedRealtime()-lastScreenshotAt)
                 if(lastScreenshotAt!=0L && remaining>0)delay(remaining)
                 if(!allowed())throw CancellationException()
@@ -292,6 +297,11 @@ open class ScreenCaptureService:AccessibilityService() {
                 bitmap=try {
                     withTimeoutOrNull(4_000) { screenshot(if(Build.VERSION.SDK_INT>=34)target.id else null) }
                         ?:throw RecognitionException("系统截图响应超时，请检查无障碍状态后重试")
+                } catch(error:SecureWindowBlocked) {
+                    if(automatic && tryTextFallback(page!!,task,::allowed,"accessibility_fallback_secure_window")) {
+                        enqueued=true;return@launch
+                    }
+                    throw error
                 } catch(error:PrivacyBlocked) {
                     throw error
                 } catch(error:CancellationException) {
@@ -319,8 +329,9 @@ open class ScreenCaptureService:AccessibilityService() {
                 if(!allowed())throw CancellationException()
                 if(!ledger.tasks.queued(task,image))throw CancellationException("识别记录已删除")
                 ledger.tasks.diagnose(task,"window_details",windowDetails.toList().takeLast(2).joinToString(" | "))
+                val fallbackBill=if(automatic && ledger.channels.textFallbackEnabled())AccessibilityBillFallback.parse(page!!,System.currentTimeMillis()) else null
                 val feedbackTask=task
-                enqueued=ledger.captureQueue.enqueue(task,pkg,automatic,processorFactory) { message,loading ->
+                enqueued=ledger.captureQueue.enqueue(task,pkg,automatic,processorFactory,fallbackBill=fallbackBill) { message,loading ->
                     feedback(message,loading,if(!loading && message.startsWith("已记账"))ledger.tasks.recordId(feedbackTask) else null)
                 }
                 if(!enqueued)throw RecognitionException("识别任务较多，请稍后重新摇一摇补录")
@@ -420,7 +431,7 @@ open class ScreenCaptureService:AccessibilityService() {
             }
             override fun onFailure(errorCode:Int) {
                 if(continuation.isActive)continuation.resumeWithException(
-                    if(errorCode==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW)PrivacyBlocked("当前页面受系统保护，未获取截图；请使用账单截图导入")
+                    if(errorCode==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW)SecureWindowBlocked("当前页面受系统保护，未获取截图；请使用账单截图导入")
                     else RecognitionException("当前页面无法截图（系统代码 $errorCode），请尝试导入截图"))
             }
         }

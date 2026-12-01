@@ -18,6 +18,9 @@ class CapturePrivacyTest {
     @Test fun manualShakeCannotBypassInputAndAuthenticationGuards() {
         assertFalse(CapturePrivacy.manualAllowed(page(text=arrayOf("支付成功","请输入支付密码"))))
         assertFalse(CapturePrivacy.manualAllowed(page(text=arrayOf("支付成功","人脸验证"))))
+        assertFalse(CapturePrivacy.manualAllowed(page(text=arrayOf("支付成功","请验证指纹支付"))))
+        assertTrue(CapturePrivacy.manualAllowed(page(text=arrayOf("支付成功","开通指纹支付，支付更快捷","¥12.34"))))
+        assertTrue(CapturePrivacy.manualAllowed(page(text=arrayOf("支付成功","下次开启刷脸支付立减2元","¥12.34"))))
         assertFalse(CapturePrivacy.manualAllowed(page(text=arrayOf("支付成功")).copy(editable=true)))
         assertFalse(CapturePrivacy.manualAllowed(page("com.tencent.mm.plugin.wallet.pwd.ui.WalletPasswordUI","支付成功")))
         assertFalse(CapturePrivacy.manualAllowed(page()))

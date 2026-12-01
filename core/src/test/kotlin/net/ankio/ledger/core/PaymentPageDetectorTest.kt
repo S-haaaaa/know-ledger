@@ -107,8 +107,15 @@ class PaymentPageDetectorTest {
         val jdMatch = PaymentPageDetector.detect(page(PaymentApps.JD, jd, "支付成功", "实付金额", "¥129.00", "推荐商品", "¥49.00", "查看订单"))
         assertNotNull(jdMatch)
         assertEquals(12900L, jdMatch!!.amountCents)
+        val douyin = "com.ss.android.ugc.aweme.DialogResultWindow"
+        val douyinMatch = PaymentPageDetector.detect(page(PaymentApps.DOUYIN, douyin, "支付成功", "抖音支付", "¥45.80", "立省", "¥5.00", "返回直播间", "开通先用后付"))
+        assertNotNull(douyinMatch)
+        assertEquals(4580L, douyinMatch!!.amountCents)
+        val pddUnlabeled = PaymentPageDetector.detect(page(PaymentApps.PINDUODUO, pinduoduo, "付款成功", "¥26.50", "已优惠", "¥4.00", "查看订单", "提交订单"))
+        assertNotNull(pddUnlabeled)
+        assertEquals(2650L, pddUnlabeled!!.amountCents)
 
-        for ((pkg, act) in listOf(PaymentApps.MEITUAN to meituan, PaymentApps.PINDUODUO to pinduoduo, PaymentApps.JD to jd)) {
+        for ((pkg, act) in listOf(PaymentApps.MEITUAN to meituan, PaymentApps.PINDUODUO to pinduoduo, PaymentApps.JD to jd, PaymentApps.DOUYIN to douyin)) {
             assertNull(pkg, PaymentPageDetector.detect(page(pkg, act, "订单详情", "付款成功", "实付 ¥28.50")))
             assertNull(pkg, PaymentPageDetector.detect(page(pkg, act, "确认订单", "实付 ¥28.50", "去支付")))
             assertNull(pkg, PaymentPageDetector.detect(page(pkg, act, "下单成功", "先用后付", "实付 ¥28.50")))
@@ -117,6 +124,19 @@ class PaymentPageDetectorTest {
             assertNull(pkg, PaymentPageDetector.detect(page(pkg, act, "支付成功", "实付 ¥28.50", "请输入支付密码")))
             assertNull(pkg, PaymentPageDetector.detect(page(pkg, act, "支付成功", "实付 ¥28.50").copy(editable = true)))
         }
+    }
+
+    @Test fun alipayTapAndWechatLiveWalletOrderInfoMatchWhileIgnoringPromoAndHistory() {
+        val tapDialog = "${PaymentApps.ALIPAY}.DialogResultWindow"
+        val tapMatch = PaymentPageDetector.detect(page(PaymentApps.ALIPAY, tapDialog, "碰一下支付成功！", "便利蜂", "¥14.50", "优惠", "¥2.00", "开通指纹支付更快捷", "完成"))
+        assertNotNull(tapMatch)
+        assertEquals(1450L, tapMatch!!.amountCents)
+
+        val walletOrderInfo = "com.tencent.mm.plugin.wallet_core.ui.WalletOrderInfoNewUI"
+        val scanMatch = PaymentPageDetector.detect(page(PaymentApps.WECHAT, walletOrderInfo, "支付成功", "星巴克咖啡", "¥36.00", "完成"))
+        assertNotNull(scanMatch)
+        assertEquals(3600L, scanMatch!!.amountCents)
+        assertNull(PaymentPageDetector.detect(page(PaymentApps.WECHAT, walletOrderInfo, "支付成功", "星巴克咖啡", "¥36.00", "完成", "对订单有疑惑")))
     }
 
     @Test fun unsupportedAppsAndChatPagesAreNotCandidates() {
@@ -202,6 +222,27 @@ class PaymentPageDetectorTest {
         assertTrue(gate.observe(first));assertTrue(gate.claim(first))
         assertFalse(gate.observe(refreshed))
         assertTrue(gate.observe(anotherAmount));assertTrue(gate.claim(anotherAmount))
+    }
+
+    @Test fun splitAmountNodesAndFullPriceNoDiscountOrdersAreMatchedAcrossAllApps() {
+        val taobaoSplit = PaymentPageDetector.detect(page(PaymentApps.TAOBAO, taobao, "支付成功", "实付", "¥", "28", ".50", "查看订单"))
+        assertEquals(2850L, taobaoSplit?.amountCents)
+        val tapSplit = PaymentPageDetector.detect(page(PaymentApps.ALIPAY, "${PaymentApps.ALIPAY}.DialogResultWindow", "碰一下支付成功", "¥", "15", "完成"))
+        assertEquals(1500L, tapSplit?.amountCents)
+        val signedSplit = PaymentPageDetector.detect(page(PaymentApps.WECHAT, wechat, "支付成功", "-", "¥", "12", ".30", "完成"))
+        assertEquals(1230L, signedSplit?.amountCents)
+        val yuanSplit = PaymentPageDetector.detect(page(PaymentApps.MEITUAN, "com.sankuai.meituan.pay.ResultActivity", "付款成功", "实付", "100", "元", "查看订单"))
+        assertEquals(10000L, yuanSplit?.amountCents)
+        val noDiscount = PaymentPageDetector.detect(page(PaymentApps.JD, "com.jingdong.app.mall.pay.PaySuccessActivity", "支付成功", "订单金额", "¥20.00", "实付款", "¥20.00", "查看订单"))
+        assertEquals(2000L, noDiscount?.amountCents)
+        val thousands = PaymentPageDetector.detect(page(PaymentApps.PINDUODUO, "com.xunmeng.pinduoduo.activity.NewPageActivity", "拼单成功", "实付", "¥1,280.50", "查看订单"))
+        assertEquals(128050L, thousands?.amountCents)
+
+        val beforeAd = PaymentPageDetector.detect(page(PaymentApps.ALIPAY, alipay, "支付成功", "¥35.00", "领取15元优惠券", "完成"), visitId = "visit-1")!!
+        val afterAd = PaymentPageDetector.detect(page(PaymentApps.ALIPAY, alipay, "支付成功", "¥35.00", "领取20元优惠券", "完成"), visitId = "visit-1")!!
+        assertNotEquals(beforeAd.signature, afterAd.signature)
+        assertEquals(beforeAd.eventIdentity, afterAd.eventIdentity)
+        assertEquals(beforeAd.amountCents, afterAd.amountCents)
     }
 }
 

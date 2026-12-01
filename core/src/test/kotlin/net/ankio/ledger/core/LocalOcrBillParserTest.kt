@@ -341,6 +341,7 @@ class LocalOcrBillParserTest {
             Triple(PaymentApps.PINDUODUO, "拼多多支出", "购物消费"),
             Triple(PaymentApps.JD, "京东支出", "购物消费"),
             Triple(PaymentApps.TAOBAO, "淘宝支出", "购物消费"),
+            Triple(PaymentApps.DOUYIN, "抖音支出", "购物消费"),
         )) {
             val result = parse("支付成功", "实付：¥28.50", "¥99.00", "查看订单", live = true, expenseOnly = true, origin = pkg)!!
             assertEquals(pkg, 2850L, result.amountCents)
@@ -348,6 +349,10 @@ class LocalOcrBillParserTest {
             assertEquals(pkg, expectedCategory, result.category)
             assertTrue(result.reason, result.reliable)
         }
+
+        val tapOcr = parse("碰一下支付成功", "¥14.50", "已优惠", "¥3.00", "开通指纹支付", "完成", live = true, expenseOnly = true, origin = PaymentApps.ALIPAY)!!
+        assertEquals(1450L, tapOcr.amountCents)
+        assertEquals(Direction.EXPENSE, tapOcr.direction)
     }
 
     @Test fun unreadableOrFutureDatesUseRecognitionTimeWithoutBlockingManualEntry() {

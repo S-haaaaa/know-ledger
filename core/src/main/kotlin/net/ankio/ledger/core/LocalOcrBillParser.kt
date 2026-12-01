@@ -18,8 +18,8 @@ object LocalOcrBillParser {
     private val paid = Regex("支付成功|付款成功|转账成功|交易成功|扣款成功|成功扣款|已支付|已付款|已转账|对方已收[款钱]|已存入.{0,20}零钱|转账已发起|购买成功")
     private val received = Regex("收款成功|收款到账|已收款|已收钱|已到账|收入")
     private val pending = Regex("请输入.*密码|输入支付密码|指纹验证|面容验证|待付款|待支付|未支付|未付款|支付中|付款中|交易关闭|支付失败|付款失败|交易失败|已取消|转账中")
-    private val amountLabel = Regex("^(?:实付款|实付金额|实付合计|合计实付|实付(?!价)|实际付款|实际支付|付款金额|支付金额|共支付|转账金额|交易金额|支出金额|收款金额|到账金额|收入金额|金额)[：:]?")
-    private val ecommerceAmountLabel = Regex("^(?:实付款|实付金额|实付合计|合计实付|实付(?!价)|实际付款|实际支付|支付金额|付款金额|共支付)[：:]?")
+    private val amountLabel = Regex("^(?:实付款|实付金额|实付合计|合计实付|实付(?!价)|实际付款|实际支付|共实付|合计支付|付款金额|支付金额|共支付|已支付|已付款|美团支付|美团月付|多多支付|京东支付|白条支付|抖音支付|抖音月付|转账金额|交易金额|支出金额|收款金额|到账金额|收入金额|金额)[：:]?")
+    private val ecommerceAmountLabel = Regex("^(?:实付款|实付金额|实付合计|合计实付|实付(?!价)|实际付款|实际支付|共实付|合计支付|支付金额|付款金额|共支付|已支付|已付款|美团支付|美团月付|多多支付|京东支付|白条支付|抖音支付|抖音月付)[：:]?")
     private val orderPaidTotal = Regex("^(?:实付款|实付金额|实际支付)[：:]?")
     private val manualTotal = Regex("^(?:实付款|实付金额|实际支付|实付(?!价)|合计|成交价(?:[（(]已到达卖家账[户戶][）)])?)[：:]?")
     private const val amountWord = "金[额額]{1,2}"
@@ -31,7 +31,7 @@ object LocalOcrBillParser {
     private val paymentTimeLabel = Regex("^(?:原(?:支付|付款|交易|转账)时间|支付时间|付款时间|交易时间|转账时间)[：:]?")
     private val idLabel = Regex("^(?:(?:原)?(?:微信|支付宝)?(?:支付|付款|交易|转账|订单))(?:编号|单号|号)[：:]?")
     private val datePattern = Regex("(20[0-9]{2})[年/.-]([0-9]{1,2})[月/.-]([0-9]{1,2})日?\\s*([0-9]{1,2})[:：]([0-9]{2})(?:[:：]([0-9]{2}))?")
-    private val uiText = Regex("支付成功|付款成功|转账成功|交易成功|购买成功|下单成功|拼单成功|已转账|已存入对方零钱|转账已发起|等待对方收款|待对方收款|账单详情|交易详情|转账详情|全部账单|返回商家|返回商户|返回应用|完成付款|继续购物|查看订单|返回首页|回到首页|继续逛逛|去逛逛|完成|当前状态|账单服务|收款方服务|支付方式|付款方式|美团支付|美团月付|多多支付|京东支付|白条|白条支付|零钱|余额|银行卡|对订单有疑惑|电子凭证|退款|返回|服务由|¥|^[+-]?[0-9,.]+$")
+    private val uiText = Regex("碰一下支付成功|碰一碰支付成功|碰一下付款成功|碰一碰付款成功|免密支付成功|极速支付成功|微信支付成功|支付宝支付成功|美团支付成功|多多支付成功|京东支付成功|抖音支付成功|支付成功|付款成功|转账成功|交易成功|购买成功|下单成功|拼单成功|已转账|已存入对方零钱|转账已发起|等待对方收款|待对方收款|账单详情|交易详情|转账详情|全部账单|返回商家|返回商户|返回应用|完成付款|继续购物|查看订单|返回首页|回到首页|继续逛逛|去逛逛|返回直播间|继续看直播|继续刷视频|完成|当前状态|账单服务|收款方服务|支付方式|付款方式|美团支付|美团月付|多多支付|京东支付|白条|白条支付|抖音支付|抖音月付|放心花|零钱|余额|银行卡|对订单有疑惑|电子凭证|退款|返回|服务由|¥|^[+-]?[0-9,.]+$")
     private val transferStatusText = Regex("^(?:(?:待|等待).{1,40}(?:确认)?收[款钱]|已向.{1,40}转账|已存入.{1,20}零钱|转账给.{1,40}|给.{1,40})$")
     private val transferRecipientPatterns = listOf(
         Regex("^转账给(.{1,40})$"),
@@ -40,7 +40,7 @@ object LocalOcrBillParser {
         Regex("^(?:待|等待)(.{1,40}?)(?:确认)?收[款钱]$"),
         Regex("^给(.{1,40})$"),
     )
-    private val ignoredMoney = Regex("优惠|红包|立减|折扣|优惠券|积分|余额|手续费|服务费|奖励|最多|最高|原价|订单金额|退款|已退")
+    private val ignoredMoney = Regex("优惠|已优惠|共优惠|已省|共省|立省|省了|省钱|红包|立减|满减|折扣|抵扣|减免|优惠券|积分|余额|手续费|服务费|奖励|最多|最高|原价|订单金额|商品总价|商品金额|分期|每期|免息|猜你喜欢|推荐|退款|已退")
     private val storeStatistics = Regex("好评率\\s*[0-9]|客服.*[0-9]\\s*秒.*回复|[0-9]\\s*秒.*回复|(?:已售|粉丝)\\s*[0-9]|[0-9][0-9.,万亿wWkK+＋]*人(?:喜欢|收藏|关注)")
     private val merchantNavigation = Regex("^(?:附近门店|前往小程序|商家小程序|小程序|门店|服务|交易服务|喜欢|收藏)\\s*[>〉›→]?$" )
 
@@ -77,7 +77,7 @@ object LocalOcrBillParser {
     private val transportCategory = Regex("ETC|高速|停车|地铁|公交|公共交通|出租|打车|滴滴|加油", RegexOption.IGNORE_CASE)
     private val diningCategory = Regex("餐厅|餐饮|食堂|饭|咖啡|奶茶|外卖|美食|早餐|火锅|美团")
     private val householdCategory = Regex("超市|便利店|百货|日用")
-    private val shoppingCategory = Regex("淘宝|京东|拼多多|天猫|购物")
+    private val shoppingCategory = Regex("淘宝|京东|拼多多|抖音|天猫|购物")
     private val medicalCategory = Regex("医院|药房|药店|医疗")
 
     fun parse(
@@ -142,6 +142,7 @@ object LocalOcrBillParser {
                 PaymentApps.TAOBAO -> "淘宝支出"
                 PaymentApps.PINDUODUO -> "拼多多支出"
                 PaymentApps.JD -> "京东支出"
+                PaymentApps.DOUYIN -> "抖音支出"
                 PaymentApps.WECHAT -> if (direction == Direction.INCOME) "微信收入" else "微信支出"
                 PaymentApps.ALIPAY -> if (direction == Direction.INCOME) "支付宝收入" else "支付宝支出"
                 else -> if (direction == Direction.INCOME) "收入记账" else "支出记账"

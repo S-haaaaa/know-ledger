@@ -10,7 +10,8 @@ object PaymentApps {
     const val TAOBAO = "com.taobao.taobao"
     const val PINDUODUO = "com.xunmeng.pinduoduo"
     const val JD = "com.jingdong.app.mall"
-    val ecommercePackages = setOf(MEITUAN, TAOBAO, PINDUODUO, JD)
+    const val DOUYIN = "com.ss.android.ugc.aweme"
+    val ecommercePackages = setOf(MEITUAN, TAOBAO, PINDUODUO, JD, DOUYIN)
     val entries = listOf(
         PaymentApp(WECHAT, "微信"),
         PaymentApp(ALIPAY, "支付宝"),
@@ -18,6 +19,7 @@ object PaymentApps {
         PaymentApp(TAOBAO, "淘宝"),
         PaymentApp(PINDUODUO, "拼多多"),
         PaymentApp(JD, "京东"),
+        PaymentApp(DOUYIN, "抖音"),
     )
     val supportedPackages by lazy { entries.map { it.packageName }.toSet() }
     fun supported(packageName: String) = packageName in supportedPackages

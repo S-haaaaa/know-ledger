@@ -13,12 +13,12 @@ import net.ankio.ledger.data.IngestResult
 /** Shared local persistence pipeline; the bundled recognizer reads the exact stored image. */
 class CaptureProcessor(private val app: LedgerApp, private val client: OcrClient = app.recognizer) {
     suspend fun process(bitmap: Bitmap, source: Source, origin: String, taskId:Long?=null, beforeAccept:suspend ()->Unit={}, allowed: () -> Boolean): IngestResult {
-        return processRecognition(source,origin,taskId,beforeAccept,allowed) { guard ->
+        return processRecognition(source,origin,taskId,beforeAccept,allowed,null) { guard ->
             recognize(client.prepareScreenshot(bitmap), taskId, origin, guard)
         }
     }
-    suspend fun processPrepared(image:ByteArray,source:Source,origin:String,taskId:Long,allowed:()->Boolean):IngestResult =
-        processRecognition(source,origin,taskId,{},allowed) { guard -> recognize(image, taskId, origin, guard) }
+    suspend fun processPrepared(image:ByteArray,source:Source,origin:String,taskId:Long,fallbackBill:net.ankio.ledger.core.ParsedBill?=null,allowed:()->Boolean):IngestResult =
+        processRecognition(source,origin,taskId,{},allowed,fallbackBill) { guard -> recognize(image, taskId, origin, guard) }
 
     private suspend fun recognize(image:ByteArray,taskId:Long?,origin:String,guard:()->Boolean):net.ankio.ledger.ocr.RecognitionResult {
         val prepared:(ByteArray)->Unit={ bytes -> taskId?.let { app.tasks.prepared(it,bytes);app.changed() } }
@@ -30,6 +30,7 @@ class CaptureProcessor(private val app: LedgerApp, private val client: OcrClient
     private fun recordedMessage(cents:Long?)=if(cents==null)"已记账" else "已记账 ¥${net.ankio.ledger.core.Money.display(cents)}"
 
     private suspend fun processRecognition(source:Source,origin:String,taskId:Long?,beforeAccept:suspend ()->Unit,allowed:()->Boolean,
+        fallbackBill:net.ankio.ledger.core.ParsedBill?=null,
         recognize:suspend (()->Boolean)->net.ankio.ledger.ocr.RecognitionResult):IngestResult {
         require(source == Source.OCR || source == Source.IMAGE)
         val guard={ allowed() && (taskId==null || app.tasks.exists(taskId)) }
@@ -61,14 +62,19 @@ class CaptureProcessor(private val app: LedgerApp, private val client: OcrClient
                 if(recognized.iconDetails.isNotBlank())app.tasks.diagnose(it,"icon_details",recognized.iconDetails)
                 app.tasks.diagnose(it,"stage","save_result")
             }
-            val result=app.coordinator.acceptRecognition(Capture(source, origin, recognized.rawText), recognized.bill, recognized.screenshot, recognized.merchantIcon, eventKey=identity, allowed=guard)
+            val ocrBill=recognized.bill
+            val effectiveBill=if(fallbackBill!=null && (ocrBill==null || ocrBill.amountCents==null || !ocrBill.reliable)) {
+                taskId?.let { app.tasks.diagnose(it,"stage","ocr_fallback_to_accessibility") }
+                fallbackBill.copy(transactionId=ocrBill?.transactionId?:fallbackBill.transactionId)
+            } else ocrBill
+            val result=app.coordinator.acceptRecognition(Capture(source, origin, recognized.rawText), effectiveBill, recognized.screenshot, recognized.merchantIcon, eventKey=identity, allowed=guard)
             if(result==IngestResult.Ignored&&!guard())throw CancellationException("识别已停止")
             taskId?.let { id ->
                 // Explain REVIEW without exporting the model response or financial fields.
                 app.tasks.diagnose(id,"decision",org.json.JSONObject().apply {
-                    put("validated",recognized.bill?.reliable==true)
-                    put("hasAmount",recognized.bill?.amountCents!=null);put("hasDirection",recognized.bill?.direction!=null)
-                    put("timeExplicit",recognized.bill?.timeExplicit==true)
+                    put("validated",effectiveBill?.reliable==true)
+                    put("hasAmount",effectiveBill?.amountCents!=null);put("hasDirection",effectiveBill?.direction!=null)
+                    put("timeExplicit",effectiveBill?.timeExplicit==true)
                     if(result is IngestResult.Saved) {
                         put("state",result.record.state.name);put("possibleDuplicate",result.record.duplicateId!=null)
                         if(result.record.state==net.ankio.ledger.core.RecordState.REVIEW)put("reviewReason",result.record.reason.take(220))
@@ -80,11 +86,11 @@ class CaptureProcessor(private val app: LedgerApp, private val client: OcrClient
                         val capture=Capture(source,origin,recognized.rawText)
                         // The primary legacy field may still be a Taobao order ID;
                         // resolve an Alipay/WeChat alias through the scoped index first.
-                        val original=recognized.bill?.let { app.store.matchingIdentity(capture,it) } ?: run {
-                            val exact=recognized.bill?.let { bill -> net.ankio.ledger.core.DuplicateDetector.find(capture,bill,app.store.all().map { it.existing() }) } as? net.ankio.ledger.core.Duplicate.Exact
+                        val original=effectiveBill?.let { app.store.matchingIdentity(capture,it) } ?: run {
+                            val exact=effectiveBill?.let { bill -> net.ankio.ledger.core.DuplicateDetector.find(capture,bill,app.store.all().map { it.existing() }) } as? net.ankio.ledger.core.Duplicate.Exact
                             exact?.id?.let(app.store::get)
                         }
-                        app.tasks.update(id,"DUPLICATE",recordedMessage(original?.bill?.amountCents ?: recognized.bill?.amountCents),original?.id)
+                        app.tasks.update(id,"DUPLICATE",recordedMessage(original?.bill?.amountCents ?: effectiveBill?.amountCents),original?.id)
                     }
                     IngestResult.Ignored -> app.tasks.update(id,"NO_BILL","未识别到单笔账单，可换到账单详情页重试")
                     is IngestResult.Skipped -> app.tasks.update(id,"SKIPPED",result.message)

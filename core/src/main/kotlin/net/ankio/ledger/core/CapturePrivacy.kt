@@ -3,11 +3,16 @@ package net.ankio.ledger.core
 /** Applies before pixels are requested, for both automatic capture and accidental shakes. */
 object CapturePrivacy {
     private val sensitiveActivity=Regex("password|passwd|pwd|verification|verify|authentication|biometric|fingerprint|faceid|securekeyboard",RegexOption.IGNORE_CASE)
-    private val sensitiveLabels=listOf("密码","验证码","安全验证","身份验证","指纹验证","人脸验证","面容验证","刷脸验证","指纹支付","刷脸支付","验证指纹","验证身份","确认支付","确认付款","立即付款")
+    private val sensitiveLabels=listOf("密码","验证码","安全验证","身份验证","指纹验证","人脸验证","面容验证","刷脸验证","验证指纹","验证身份","确认支付","确认付款","立即付款")
+    private val biometricPayLabels=listOf("指纹支付","刷脸支付")
+    private val biometricEnrollmentPromo=Regex("(?:开通|开启|下次|设置|升级|免密|享优惠|立减|立返|红包|更快捷)")
     private val systemPackage = Regex("(?:^|[.])(?:inputmethod|keyboard|launcher|permissioncontroller)(?:[.]|$)",RegexOption.IGNORE_CASE)
 
     fun sensitive(page:PaymentPage):Boolean = page.editable || sensitiveActivity.containsMatchIn(page.activity) ||
-        page.texts.any { text -> sensitiveLabels.any(text::contains) }
+        page.texts.any { text ->
+            sensitiveLabels.any(text::contains) ||
+                (biometricPayLabels.any(text::contains) && !biometricEnrollmentPromo.containsMatchIn(text))
+        }
 
     fun manualAllowed(page:PaymentPage):Boolean {
         if(!manualPackageAllowed(page.packageName) || sensitive(page))return false

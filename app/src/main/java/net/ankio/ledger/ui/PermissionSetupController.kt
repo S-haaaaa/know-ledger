@@ -21,6 +21,8 @@ internal class PermissionSetupController(private val activity:MainActivity,
     private var enableAfter=true
     private var automatic=false
     private var pendingPackage:String?=null
+    private var pendingPackages:List<String> = emptyList()
+    private var pendingTargetLabel:String?=null
     private var focusStep:String?=null
     private val backgroundKeys=listOf("battery","autostart","task_lock")
     val active get()=channel!=null
@@ -34,9 +36,16 @@ internal class PermissionSetupController(private val activity:MainActivity,
         }
         begin(true,true,packageName)
     }
-    private fun begin(auto:Boolean,enable:Boolean,pkg:String?) {
+    fun startAutomaticGroup(packages:Collection<String>, targetLabel:String) {
+        val valid=packages.filter { net.ankio.ledger.core.PaymentApps.supported(it) }.distinct()
+        if(valid.isEmpty()) {
+            activity.message("请先安装对应的应用");return
+        }
+        begin(true,true,null,valid,targetLabel)
+    }
+    private fun begin(auto:Boolean,enable:Boolean,pkg:String?,pkgs:List<String> = emptyList(),targetLabel:String?=null) {
         channel=ChannelSettings.Channel.OCR;enableAfter=enable;coreOpened=false;message=""
-        automatic=auto;pendingPackage=pkg;focusStep=null
+        automatic=auto;pendingPackage=pkg;pendingPackages=pkgs;pendingTargetLabel=targetLabel;focusStep=null
         nextFeature()
     }
     fun openShake(enable:Boolean)=begin(false,enable,null)
@@ -46,7 +55,8 @@ internal class PermissionSetupController(private val activity:MainActivity,
     }
     fun saveState():JSONObject? = if(active)JSONObject().put("channel",channel!!.key).put("kind",kind)
         .put("coreOpened",coreOpened).put("enableAfter",enableAfter).put("message",message).put("automatic",automatic)
-        .put("pendingPackage",pendingPackage).put("focusStep",focusStep) else null
+        .put("pendingPackage",pendingPackage).put("pendingPackages",JSONArray(pendingPackages))
+        .put("pendingTargetLabel",pendingTargetLabel).put("focusStep",focusStep) else null
     fun restoreState(state:JSONObject) {
         val restored=ChannelSettings.Channel.entries.firstOrNull { it.key==state.optString("channel") }?:return
         if(restored!=ChannelSettings.Channel.OCR)return
@@ -56,9 +66,13 @@ internal class PermissionSetupController(private val activity:MainActivity,
         enableAfter=state.optBoolean("enableAfter",true);message=state.optString("message")
         automatic=state.optBoolean("automatic",false)
         pendingPackage=state.optString("pendingPackage").takeIf { pkg->net.ankio.ledger.core.PaymentApps.entries.any { it.packageName==pkg } }
+        pendingPackages=state.optJSONArray("pendingPackages")?.let { array ->
+            (0 until array.length()).map { array.optString(it) }.filter { net.ankio.ledger.core.PaymentApps.supported(it) }.distinct()
+        }.orEmpty()
+        pendingTargetLabel=state.optString("pendingTargetLabel").takeIf { it.isNotBlank() }
         focusStep=state.optString("focusStep").takeIf { it in backgroundKeys }
     }
-    fun cancel() { channel=null;kind="";message="";pendingPackage=null;focusStep=null;activity.showSetup(JSONObject().put("kind","closed")) }
+    fun cancel() { channel=null;kind="";message="";pendingPackage=null;pendingPackages=emptyList();pendingTargetLabel=null;focusStep=null;activity.showSetup(JSONObject().put("kind","closed")) }
     fun resume() { if(active)render() }
     private fun addressed(key:String)=(if(key=="battery")batteryExempt() else background.getBoolean(key,false)) || background.getBoolean(key+"_skipped",false)
     fun backgroundNeedsReview()=backgroundKeys.any { !addressed(it) }
@@ -85,7 +99,7 @@ internal class PermissionSetupController(private val activity:MainActivity,
         val next=currentStep()
         if(kind=="done" && next!=null)kind="shake"
         val stage=when { kind=="core"->"restricted";next in setOf("accessibility","connection")->"accessibility";focusStep!=null || next!=null->"background";kind=="done"->"done";else->"review" }
-        val target=pendingPackage?.let { pkg->net.ankio.ledger.core.PaymentApps.entries.firstOrNull { it.packageName==pkg }?.label }
+        val target=pendingTargetLabel ?: pendingPackage?.let { pkg->net.ankio.ledger.core.PaymentApps.entries.firstOrNull { it.packageName==pkg }?.label }
         activity.showSetup(JSONObject().put("kind",kind).put("stage",stage).put("channel",channel!!.key).put("coreOpened",coreOpened)
             .put("guide",net.ankio.ledger.capture.DevicePermissionGuidance.payload(guidance))
             .put("rows",rows).put("next",next?:JSONObject.NULL).put("focusStep",focusStep?.takeIf { stage=="background" }?:next?:JSONObject.NULL)
@@ -100,7 +114,8 @@ internal class PermissionSetupController(private val activity:MainActivity,
         if(automatic) {
             val before=app.channels.selectedAutoPackages()
             val wasEnabled=app.channels.automaticEnabled()
-            pendingPackage?.let { app.channels.enablePaymentApplication(it) }
+            if(pendingPackages.isNotEmpty())app.channels.enablePaymentApplications(pendingPackages)
+            else pendingPackage?.let { app.channels.enablePaymentApplication(it) }
             if(app.channels.selectedAutoPackages().isEmpty()) { message="请选择允许自动识别的应用";render();return }
             app.channels.setAutomaticEnabled(true)
             try { net.ankio.ledger.capture.CaptureRuntime.refreshHealth() }

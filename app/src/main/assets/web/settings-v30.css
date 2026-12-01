@@ -14,10 +14,11 @@
 #settings .payment-logo.wechat{background:#28b94c}
 #settings .payment-logo.wechat svg{width:29px;height:29px}
 #settings .payment-logo.payment-alipay{background:#0786ff;color:white;font:400 20px/1 Arial,"Microsoft YaHei",sans-serif}
-#settings .payment-logo.payment-meituan{background:#ffd000;color:#1f2329;font:600 18px/1 Arial,"Microsoft YaHei",sans-serif}
-#settings .payment-logo.payment-taobao{background:#ff5500;color:#fff;font:600 18px/1 Arial,"Microsoft YaHei",sans-serif}
-#settings .payment-logo.payment-pdd{background:#e02e24;color:#fff;font:600 18px/1 Arial,"Microsoft YaHei",sans-serif}
-#settings .payment-logo.payment-jd{background:#e1251b;color:#fff;font:600 18px/1 Arial,"Microsoft YaHei",sans-serif}
+#settings .payment-logo.payment-shop{background:#ff6b35;color:#fff;font-size:16px}
+#settings .payment-app-group{grid-column:1 / -1}
+#settings .payment-app-copy{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25}
+#settings .payment-app-copy b{font-weight:500;font-size:14px;color:inherit}
+#settings .payment-app-copy small{font-size:11px;color:#718096;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #settings .payment-app .switch{flex:none;width:42px;height:26px;margin-left:auto}
 #settings .payment-app .switch:after{width:20px;height:20px;left:3px;top:3px;transform:translateX(0)}
 #settings .payment-app .switch[aria-checked=true]:after{transform:translateX(16px)}
@@ -46,7 +47,7 @@
 #settings .account-preferences #engine-provider+.chevron{margin-left:0}
 #settings .about-app{flex:none;margin:-5px 0 -7px;min-height:36px;font-size:11px;color:#718096;padding:7px;align-self:center}
 @media(max-height:780px){.native-app #settings.mobile-active{gap:10px;padding:16px 14px 88px}#settings .payment-settings{padding:13px}#settings .payment-app{padding:9px 7px}#settings>.shake{padding:16px 10px 9px}#settings .shake h2{font-size:20px;margin-bottom:7px}#settings .shake>p{margin-bottom:10px;font-size:11px}#settings .shake .steps{padding:8px 2px}#settings .step{font-size:11px}#settings .step b{width:22px;height:22px;margin-bottom:4px;font-size:14px}#settings .shake-runtime{margin-top:3px;min-height:32px}#settings .account-preferences{flex-basis:150px}#settings .account-preferences>button{padding:9px 0;min-height:50px}}
-@media(max-width:360px){#settings .payment-app{gap:5px;font-size:12px;padding-left:6px;padding-right:6px}#settings .payment-logo{width:27px;height:27px;flex-basis:27px}#settings .payment-logo.wechat svg{width:25px;height:25px}#settings .payment-logo.payment-alipay{font-size:18px}#settings .payment-logo.payment-meituan,#settings .payment-logo.payment-taobao,#settings .payment-logo.payment-pdd,#settings .payment-logo.payment-jd{font-size:16px}#settings .payment-app .switch{width:38px;height:24px}#settings .payment-app .switch:after{width:18px;height:18px}#settings .payment-app .switch[aria-checked=true]:after{transform:translateX(14px)}#settings .shake-illustration{width:78px;height:74px}#settings .shake h2{font-size:19px;gap:8px}}
+@media(max-width:360px){#settings .payment-app{gap:5px;font-size:12px;padding-left:6px;padding-right:6px}#settings .payment-logo{width:27px;height:27px;flex-basis:27px}#settings .payment-logo.wechat svg{width:25px;height:25px}#settings .payment-logo.payment-alipay{font-size:18px}#settings .payment-logo.payment-shop{font-size:14px}#settings .payment-app-copy b{font-size:12px}#settings .payment-app .switch{width:38px;height:24px}#settings .payment-app .switch:after{width:18px;height:18px}#settings .payment-app .switch[aria-checked=true]:after{transform:translateX(14px)}#settings .shake-illustration{width:78px;height:74px}#settings .shake h2{font-size:19px;gap:8px}}
 .large-text #settings .payment-apps{grid-template-columns:1fr}.large-text #settings>.shake{flex-basis:auto;}.large-text #settings .shake-illustration{opacity:.45}.large-text #settings .shake>p{max-width:100%}.large-text #settings .shake-illustration{display:none}.large-text #settings .account-preferences #engine-provider{max-width:40%}
 @media(orientation:landscape){.native-app #settings.mobile-active{max-width:650px}#settings>.shake{flex-grow:0}#settings .account-preferences{flex-grow:0}}
 @media(prefers-reduced-motion:reduce){#settings .switch:after{transition:none}}

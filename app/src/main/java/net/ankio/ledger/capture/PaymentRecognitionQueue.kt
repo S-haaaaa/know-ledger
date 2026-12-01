@@ -19,7 +19,9 @@ class PaymentRecognitionQueue(private val app:LedgerApp,
     @Synchronized fun size()=jobs.size
 
     @Synchronized fun enqueue(id:Long,pkg:String,automatic:Boolean,
-        factory:()->CaptureProcessor={CaptureProcessor(app)},feedback:(String,Boolean)->Unit={message,loading->deliver(id,message,loading)}):Boolean {
+        factory:()->CaptureProcessor={CaptureProcessor(app)},
+        fallbackBill:net.ankio.ledger.core.ParsedBill?=null,
+        feedback:(String,Boolean)->Unit={message,loading->deliver(id,message,loading)}):Boolean {
         if(jobs.containsKey(id))return true
         if(!hasCapacity())return false
         val epoch=if(automatic)app.channels.automaticGeneration(pkg) else app.channels.generation(ChannelSettings.Channel.OCR)
@@ -35,7 +37,7 @@ class PaymentRecognitionQueue(private val app:LedgerApp,
                     if(!allowed())throw CancellationException("识别授权已关闭")
                     val image=app.tasks.image(id)?:throw RecognitionException("本次截图已失效，请重新摇一摇补录")
                     feedback("正在识别…",true)
-                    val result=factory().processPrepared(image,Source.OCR,pkg,id,::allowed)
+                    val result=factory().processPrepared(image,Source.OCR,pkg,id,fallbackBill=fallbackBill,allowed=::allowed)
                     if(allowed()) {
                         var message=completedMessage(id,result)
                         if(message.startsWith("已记账 ¥") && app.tasks.recordId(id)?.let { app.captureHealth.successful(it,pkg) }!=true)

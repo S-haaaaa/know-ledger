@@ -55,7 +55,7 @@ class CaptureReadinessTest {
             assertTrue(app.getSystemService(android.app.NotificationManager::class.java).activeNotifications.isEmpty())
             assertEquals(before,app.tasks.snapshot().length())
             web.run("go('settings');refresh()")
-            web.await("!document.querySelector('[data-capture-repair]') && [...document.querySelectorAll('[data-payment-app],[data-channel=ocr]')].every(e=>e.getAttribute('aria-checked')==='false')")
+            web.await("!document.querySelector('[data-capture-repair]') && [...document.querySelectorAll('[data-payment-app],[data-payment-group],[data-channel=ocr]')].every(e=>e.getAttribute('aria-checked')==='false')")
             scenario.onActivity { it.repairCapture() }
             web.await("document.querySelector('#detailDialog').open && document.querySelector('#setup-primary').textContent==='去开启页面识别'")
             web.run("LedgerNative.setupAction('close')")

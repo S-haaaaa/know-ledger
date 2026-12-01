@@ -644,6 +644,34 @@ class LedgerWebBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setPaymentGroup(group:String,enabled:Boolean)=onMain {
+        if(group!="ecommerce")return@onMain
+        val groupPackages=PaymentApps.ecommercePackages.toList()
+        if(enabled) {
+            val installed=groupPackages.filter { pkg -> runCatching { activity.packageManager.getApplicationInfo(pkg,0) }.isSuccess }
+            if(installed.isEmpty()) { activity.message("请先安装美团、淘宝、拼多多、京东或抖音");return@onMain }
+            if(app.channels.automaticEnabled() && app.channels.permitted(ChannelSettings.Channel.OCR) && net.ankio.ledger.capture.ScreenCaptureService.current!=null) {
+                app.channels.enablePaymentApplications(installed)
+                net.ankio.ledger.capture.ScreenCaptureService.current?.checkPaymentPages()
+                app.changed()
+            } else {
+                activity.permissionSetup.startAutomaticGroup(installed,"电商网购")
+            }
+        } else {
+            MintDialog.confirm(activity,"关闭电商网购自动识别？","将停止美团、淘宝、拼多多、京东、抖音的支付成功页自动记账，微信、支付宝与摇一摇的设置保留。","关闭自动识别") {
+                groupPackages.forEach { pkg ->
+                    app.channels.setAutoPackage(pkg,false)
+                    app.captureQueue.cancelAutomatic(pkg)
+                }
+                if(app.channels.selectedAutoPackages().isEmpty())app.channels.setAutomaticEnabled(false)
+                net.ankio.ledger.capture.ScreenCaptureService.current?.checkPaymentPages()
+                if(!app.channels.captureEnabled())net.ankio.ledger.capture.CaptureRuntime.stopSafely()
+                app.changed()
+            }
+        }
+    }
+
+    @JavascriptInterface
     fun repairCapture()=onMain { activity.repairCapture() }
 
     @JavascriptInterface
